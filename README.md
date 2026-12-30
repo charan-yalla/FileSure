@@ -1,35 +1,60 @@
-# FileSure internship · CIN and LLPIN checker
+# CIN and LLPIN Checker
 
-[**AI conversation · 81 messages**](ai-chats/filesure.md) · [Research and sources](docs/research.md) · [Manual test inputs](docs/manual-testing/input.txt) · [Answer key](docs/manual-testing/expected.md)
+[**Open the live demo**](https://file-sure-omega.vercel.app) · [Research and sources](docs/research.md) · [AI conversation · 81 messages](ai-chats/filesure.md)
 
-## Assignment review
+The CIN and LLPIN checker validates and decodes Corporate Identity Numbers (CINs) for Indian companies and LLP Identification Numbers (LLPINs) for limited liability partnerships. Paste a mixed batch to see which entries pass, what each identifier encodes and which fields need correction.
 
-| To review | Start here |
-| --- | --- |
-| How feedback changed the interface | [Results layout and accessibility](ai-chats/filesure.md#design-and-accessibility) |
-| How the checker handles pasted identifiers | [Manual testing feedback](ai-chats/filesure.md#errors-found-in-manual-testing) |
-| Why the checker returns only Valid or Invalid | [Validation policy discussion](ai-chats/filesure.md#validation-policy) |
+**Valid** means the identifier passes local format and supported code checks. The checker cannot confirm registration with the Ministry of Corporate Affairs (MCA).
 
 ## Try the checker
 
-Stage 3 includes the responsive checker, local validation, decoding and batch processing. Start with the [research and proposed validation cases](docs/research.md). At the root route, choose **Try sample** or paste one identifier per line. Select **Check identifiers** or press Ctrl/Command + Enter.
+Select **Try sample**, then **Check identifiers** or press **Ctrl+Enter** or **⌘+Enter**. Expect **3 valid** and **2 invalid** entries. Line 4 lacks the LLPIN hyphen and line 5 uses the unsupported state code `ZZ`.
 
-## Design decisions
+## Key features
 
-Use Next.js App Router with static export. The build produces the page shell, CSS and browser JavaScript. A single client component owns the input and submitted results through React state. Pasted identifiers stay in memory and clear on reload. Keep them out of URLs, logs, analytics and browser storage. Local rules and small bundled tables need no database, login, API route or external service. Updating a table requires a rebuild.
+- **Batch checking.** Paste one identifier per line. Results retain the original line numbers and duplicates. Editing the input clears previous results.
+- **Decoded fields.** CIN rows show company type, state or union territory, incorporation year and listing status. Expand a valid row to see the CIN industry code and registration number or the LLPIN prefix and serial.
+- **Review tools.** Errors and advisories stay visible when rows are collapsed. Totals cover the full batch. **Show more** reveals another 50 results after the first 50. The **Format guide** opens in a native dialog and closes with Escape.
+- **Accessible results.** The desktop table uses scoped headers and becomes stacked records on narrow screens. A labeled input, visible keyboard focus, selectable monospace identifiers and text alongside status icons support review. A polite live region announces the totals.
 
-| Location | Responsibility |
-|---|---|
-| src/app | Static page, root layout and Tailwind import |
-| src/components | Client checker, labeled multiline input, summary and results. Keep rendering separate from rules. |
-| src/lib/identifiers | Pure TypeScript modules for batch handling, CIN and LLPIN. Each parser checks and decodes its own fields in one pass. |
-| src/reference | Read-only state and company code tables with sources and confidence notes |
-| src/types | Shared result and issue types. Use a discriminated union so LLP results cannot acquire CIN-only fields. |
-| tests | Vitest cases in Node, starting with the research examples |
+## Validation policy
 
-Rules import types and tables. Components call the batch function. No React imports belong in the rules.
+| Format | Example | Required fields, in order |
+| --- | --- | --- |
+| CIN | `U27320CT2017PLC007918` | `L` (listed) or `U` (unlisted), 5 industry digits, 2 jurisdiction letters, 4 year digits, 3 company type letters and 6 registration digits |
+| LLPIN | `AAA-0025` | 3 letters, a literal hyphen and 4 serial digits |
 
-## Using the validation library
+- **Input handling.** The batch parser splits CRLF, LF and CR lines, skips blank lines, trims surrounding whitespace and uppercases ASCII letters. It preserves leading zeros. A blank batch returns no results and zero counts. The interface prompts for input.
+- **Format detection.** The parser flags multiple recognizable identifiers on one line. It uses length, prefixes and the hyphen position to choose a likely format for malformed entries. Unknown input gets examples of both formats.
+- **Errors.** Parsers check length before fixed positions. Unsupported jurisdiction or company type codes, year `0000` and future years are invalid. A missing LLPIN hyphen gets a specific correction.
+- **Advisories.** All-zero industry codes, registration numbers and LLP serials trigger warnings. Any error makes the row **Invalid**. Warnings alone leave it **Valid**. Each nonblank line counts once.
+
+## Technology stack and architecture
+
+Next.js 16 App Router exports static HTML, CSS and JavaScript. React 19 manages the interface, and pure TypeScript modules handle validation. Tailwind CSS 4, Geist fonts and Lucide icons support the white and purple design inspired by [FileSure](https://www.filesure.in/).
+
+```mermaid
+flowchart TD
+    A[Checker input] -->|Pasted text| B[validateBatch]
+    B -->|Each nonblank line| C[validateIdentifier]
+    C --> D[CIN parser]
+    C --> E[LLPIN parser]
+    F[Jurisdiction and company type tables] --> D
+    D --> G[Per-line results and totals]
+    E --> G
+    C -->|Unrecognized or multiple identifiers| G
+    G --> H[Results view]
+```
+
+[`src/app`](src/app) defines the page and layout. [Checker](src/components/Checker.tsx) holds input and submitted results in React state and passes the batch to [Results](src/components/Results.tsx).
+
+### Architectural decisions
+
+- **Client-side processing** keeps pasted identifiers private. The app keeps identifiers in memory until cleared or reloaded and does not send them to a server or write them to URLs, logs, analytics or browser storage. No login, database or API is required.
+- **Local reference tables** keep code checks consistent across a batch without network requests. The bundled codes can be reviewed against the [research sources](docs/research.md).
+- **Modular validation** lets each format be tested independently of the interface. The [validation modules](src/lib/identifiers) have no React dependency. Each parser checks and decodes its fields in one pass. The [shared types](src/types/identifiers.ts) use a discriminated union to keep CIN-only fields out of LLP results.
+
+### Using the validation library
 
 ```ts
 import { validateBatch, validateIdentifier } from "@/lib/identifiers";
@@ -39,31 +64,35 @@ const { results, counts } = validateBatch("AAA-0025\nU27320ZZ2017XYZ007918");
 // counts = { valid: 1, invalid: 1 }
 ```
 
-Both functions accept an optional second argument for the reference year. The default uses the current year in India. Each result retains the raw line and normalized value. Issue positions count Unicode code points from 1 after trimming. A length mismatch points to the first missing or extra position by length. Inserted separators can produce an additional issue.
+Both functions accept an optional reference year as the second argument for repeatable tests. The default is the current year in India (`Asia/Kolkata`).
 
-Use `kind` to distinguish CIN, LLPIN and unknown input. For malformed lines it indicates the likely format for diagnostics. Invalid rows have `decoded: null`. Unsupported state and company type codes are errors. All-zero industry codes, registration numbers and LLP serials produce non-blocking advisories. Zero and future years are errors. Blank batches return empty results and zero counts.
+Each result includes the one-based line number, raw and normalized values, `kind` (`CIN`, `LLPIN` or `unknown`), status, decoded fields and issues. Invalid results have `decoded: null`. Each issue includes a field, severity, reason and one-based position measured in Unicode code points after trimming. Length errors point to the first missing or extra position by length. An inserted separator can produce an additional issue.
 
-## From paste to results
+## Run locally
 
-1. On Check, split CRLF, LF or CR lines. Keep raw text and one-based line numbers. Trim outside whitespace, uppercase ASCII letters and ignore blank lines. Retain duplicates. Prompt for input if nothing remains.
-2. Recognize likely CINs by 21-character length or a listing marker followed by digits. Recognize likely LLPINs by a three-letter prefix with digits or a separator at position four. Prefer full matches first. For ambiguous input show both expected forms.
-3. Validate length before fixed-position checks. Return structured issues with field, position, severity and reason. Pass the current year in India into the batch function so tests can fix the year. Keep numeric strings intact.
-4. Return one result per nonblank line with original and normalized values, kind, decoded fields and issues. Errors take precedence over warnings. Derive totals from these results. Clear stale results when the input changes.
-5. Show **Valid** when the format and supported code checks pass, or **Invalid** with each specific error. Each line counts once. Advisories never change the status. The checker cannot confirm registration with MCA.
+Use Node.js 24 and pnpm 11.25.0. Run these commands from the project root to install the locked dependencies and start the development server.
 
-## Interface
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
 
-Take the white background and purple emphasis from [FileSure](https://www.filesure.in/). Use Geist typography, a visible input label and one primary action. Place results below the input in a desktop table with scoped headers and stacked labeled records on narrow screens. Keep identifiers selectable in monospace. Pair Lucide icons with text, hide decorative icons from assistive technology, provide visible keyboard focus and announce the summary through a polite live region. Use plain text for errors so color is optional.
+Run `pnpm build` to export the static site to `out/`.
 
-## Local development
+## Testing
 
-Use Node 24 and pnpm 11.25.0 with the locked dependency versions in pnpm-lock.yaml.
+**161 of 161 automated tests passed** across 3 Vitest suites. The batch validator also matched the answer key by line number and status for all **65 manual test cases** (23 valid, 42 invalid).
 
-- `pnpm install --frozen-lockfile` installs dependencies.
-- `pnpm dev` starts the local development server.
-- `pnpm lint` checks Next.js and TypeScript rules with zero warnings allowed.
-- `pnpm typecheck` checks strict TypeScript.
-- `pnpm build` produces the static site in out/.
-- `pnpm test` runs Vitest once and `pnpm test:watch` watches for changes.
+- **Automated checks.** Run `pnpm test` for the [Vitest suites](tests) covering CIN, LLPIN and batch validation in Node.js. Use `pnpm test:watch` during edits.
+- **Static checks.** Run `pnpm lint` for ESLint with zero warnings allowed and `pnpm typecheck` for strict TypeScript checks.
+- **Manual review.** Paste the [test inputs](docs/manual-testing/input.txt), check the batch and compare the results with the [answer key](docs/manual-testing/expected.md). Confirm that blank line 20 is skipped, duplicates remain and **Show more** reveals the remaining rows.
 
-The results show 50 entries at a time. Use the arrow on a decoded row to see the industry and registration codes or the LLP prefix and serial. Errors and warnings stay visible. Use Show more to reveal the next 50. Editing input clears stale results. The format guide opens as a native dialog and closes with Escape.
+## Known limitations
+
+- The checker does not look up entities or verify whether an industry code, registration number or LLP serial was issued.
+- CIN checks depend on [bundled reference tables](src/reference/codes.ts). An unlisted code fails validation even if it appears in an official record. Table updates require a rebuild.
+- An LLPIN contains no state, incorporation year or listing status. The checker can decode only its prefix and serial.
+
+## Review references
+
+The [research notes](docs/research.md) document sources, code coverage and exceptions. The AI conversation includes discussions of [results layout and accessibility](ai-chats/filesure.md#design-and-accessibility), [manual testing feedback](ai-chats/filesure.md#errors-found-in-manual-testing) and [validation policy](ai-chats/filesure.md#validation-policy).
