@@ -1,5 +1,17 @@
 # FileSure internship · CIN and LLPIN checker
 
+[**AI conversation · 81 messages**](ai-chats/filesure.md) · [Research and sources](docs/research.md) · [Manual test inputs](docs/manual-testing/input.txt) · [Answer key](docs/manual-testing/expected.md)
+
+## Assignment review
+
+| To review | Start here |
+| --- | --- |
+| How feedback changed the interface | [Results layout and accessibility](ai-chats/filesure.md#design-and-accessibility) |
+| How the checker handles pasted identifiers | [Manual testing feedback](ai-chats/filesure.md#errors-found-in-manual-testing) |
+| Why the checker returns only Valid or Invalid | [Validation policy discussion](ai-chats/filesure.md#validation-policy) |
+
+## Try the checker
+
 Stage 3 includes the responsive checker, local validation, decoding and batch processing. Start with the [research and proposed validation cases](docs/research.md). At the root route, choose **Try sample** or paste one identifier per line. Select **Check identifiers** or press Ctrl/Command + Enter.
 
 ## Design decisions
